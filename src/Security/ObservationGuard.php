@@ -11,10 +11,10 @@ use Prism\Browser\Exceptions\BrowserRefused;
  * Frames what a page or the browser says before the model reads it.
  *
  * The frame's id is new for every call, and the page cannot write a tag. The
- * body is JSON, so its angle brackets are written as JSON escapes: the body
- * still decodes to the exact observation, and an address keeps its `&`. The
- * origin in the opening tag is escaped by the same rule as in
- * particle-academy/prism-mcp.
+ * body is JSON, so its angle brackets and invisible controls are written as
+ * JSON escapes: the body still decodes to the exact observation, and an
+ * address keeps its `&`. The origin in the opening tag is escaped by the same
+ * rule as in particle-academy/prism-mcp.
  */
 final readonly class ObservationGuard
 {
@@ -42,10 +42,20 @@ final readonly class ObservationGuard
         ]);
     }
 
-    /** JSON has angle brackets only inside strings and keys, where \u003C and \u003E mean the same characters. */
+    /**
+     * Angle brackets, DEL, C1 and the bidirectional controls as \uXXXX.
+     *
+     * JSON has these characters only inside strings and keys, where the escape
+     * means the same character. json_encode() has already escaped the C0
+     * controls and U+2028 and U+2029.
+     */
     private static function body(string $json): string
     {
-        return strtr($json, ['<' => '\u003C', '>' => '\u003E']);
+        return preg_replace_callback(
+            '/[<>\x{007F}-\x{009F}\x{061C}\x{200E}\x{200F}\x{202A}-\x{202E}\x{2066}-\x{2069}]/u',
+            fn (array $match): string => sprintf('\u%04X', mb_ord($match[0], 'UTF-8')),
+            $json,
+        ) ?? throw new BrowserRefused('malformed_sidecar_response', 'Browser observation could not be prepared for the model.');
     }
 
     /** Markup, quotes and invisible controls as references, so the value stays inside its attribute and on its line. */
