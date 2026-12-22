@@ -87,6 +87,25 @@ it('tells apart a bracket, its named reference and its JSON escape in the page',
         ->and($written[2])->toContain('"title":"\\\\u003C"');
 });
 
+it('writes invisible controls in the body as JSON escapes that decode to the same character', function (int $first, int $last): void {
+    foreach (range($first, $last) as $point) {
+        $said = 'a'.mb_chr($point, 'UTF-8').'b';
+        $observation = new Observation('obs_1', 'https://example.com/', 'https://example.com', $said, [['ref' => 'e1', 'role' => 'link', 'name' => 'n', $said => $said]], [$said]);
+        $json = framedJson($observation);
+
+        expect($json)->not->toContain($said)
+            ->and($json)->toContain(sprintf('"title":"a\u%04Xb"', $point))
+            ->and($json)->toContain(sprintf('"a\u%1$04Xb":"a\u%1$04Xb"', $point))
+            ->and(json_decode($json, true, 512, JSON_THROW_ON_ERROR))->toBe($observation->toArray());
+    }
+})->with([
+    'DEL and C1' => [0x7F, 0x9F],
+    'U+061C' => [0x061C, 0x061C],
+    'U+200E and U+200F' => [0x200E, 0x200F],
+    'U+202A to U+202E' => [0x202A, 0x202E],
+    'U+2066 to U+2069' => [0x2066, 0x2069],
+]);
+
 it('writes an address exactly as the page gave it', function (): void {
     expect(framedJson(new Observation('obs_1', 'https://example.test/?a=1&b=2', 'https://example.test', 'Example', [], [])))
         ->toContain('"url":"https://example.test/?a=1&b=2"');
