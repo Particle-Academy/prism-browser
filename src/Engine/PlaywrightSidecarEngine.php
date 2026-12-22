@@ -98,6 +98,10 @@ final readonly class PlaywrightSidecarEngine implements BrowserEngine
         if (! is_string($value['observation_id']) || ! is_string($value['url']) || ! is_string($value['origin']) || ! is_string($value['title']) || ! is_array($value['elements']) || ! is_array($value['visible_text'])) {
             throw new BrowserRefused('malformed_sidecar_response', 'Browser sidecar returned invalid observation fields.');
         }
+        // The id is shown to the model outside the observation's frame, so it must be an id and nothing else.
+        if (preg_match('/\A[A-Za-z0-9_-]{1,64}\z/', $value['observation_id']) !== 1) {
+            throw new BrowserRefused('malformed_sidecar_response', 'Browser sidecar returned an invalid observation id.');
+        }
         /** @var list<array{ref:string, role:string, name:string, value?:mixed, disabled?:bool}> $elements */
         $elements = array_values($value['elements']);
         /** @var list<string> $text */
