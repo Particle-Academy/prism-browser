@@ -15,6 +15,7 @@ use Prism\Browser\Engine\PlaywrightSidecarEngine;
 use Prism\Browser\Security\BrowserPolicy;
 use Prism\Browser\Security\ObservationGuard;
 use Prism\Browser\Stores\LaravelAttachmentStore;
+use Prism\Browser\Support\SidecarToken;
 use Prism\Browser\Tools\BrowserToolset;
 
 final class PrismBrowserServiceProvider extends ServiceProvider
@@ -31,7 +32,7 @@ final class PrismBrowserServiceProvider extends ServiceProvider
         ));
         $this->app->singleton(BrowserEngine::class, function ($app): BrowserEngine {
             $token = config('prism-browser.sidecar.token');
-            if (! is_string($token) || strlen($token) < 32) {
+            if (! is_string($token) || strlen(SidecarToken::trim($token)) < 32) {
                 throw new \RuntimeException('PRISM_BROWSER_TOKEN must contain at least 32 characters.');
             }
 
@@ -45,7 +46,7 @@ final class PrismBrowserServiceProvider extends ServiceProvider
         });
         $this->app->singleton(PageCapture::class, function ($app): PageCapture {
             $token = config('prism-browser.sidecar.token');
-            if (! is_string($token) || strlen($token) < 32) {
+            if (! is_string($token) || strlen(SidecarToken::trim($token)) < 32) {
                 throw new \RuntimeException('PRISM_BROWSER_TOKEN must contain at least 32 characters.');
             }
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Prism\Browser\Console;
 
 use Illuminate\Console\Command;
+use Prism\Browser\Support\SidecarToken;
 use Symfony\Component\Process\Process;
 
 final class ServeCommand extends Command
@@ -22,7 +23,7 @@ final class ServeCommand extends Command
             return self::FAILURE;
         }
         $token = config('prism-browser.sidecar.token');
-        if (! is_string($token) || strlen($token) < 32) {
+        if (! is_string($token) || strlen(SidecarToken::trim($token)) < 32) {
             $this->error('PRISM_BROWSER_TOKEN must contain at least 32 characters.');
 
             return self::FAILURE;
@@ -30,7 +31,7 @@ final class ServeCommand extends Command
         $environment = [
             'PRISM_BROWSER_HOST' => (string) config('prism-browser.sidecar.host', '127.0.0.1'),
             'PRISM_BROWSER_PORT' => (string) config('prism-browser.sidecar.port', 4319),
-            'PRISM_BROWSER_TOKEN' => $token,
+            'PRISM_BROWSER_TOKEN' => SidecarToken::trim($token),
             'PRISM_BROWSER_ALLOW_UNVERIFIED_EGRESS' => (bool) config('prism-browser.sidecar.allow_unverified_egress', false) ? '1' : '0',
         ];
         $origins = config('prism-browser.capture.origins');

@@ -1,13 +1,12 @@
 import http from 'node:http';
 import { timingSafeEqual } from 'node:crypto';
 import { chromium } from 'playwright';
-import { assertUrl } from './security.mjs';
+import { assertUrl, readToken } from './security.mjs';
 import { capture, parseOrigins, pinOrigins, readCaptureRequest, resolverRules } from './capture.mjs';
 
 const host = process.env.PRISM_BROWSER_HOST ?? '127.0.0.1';
 const port = Number(process.env.PRISM_BROWSER_PORT ?? 4319);
-const token = process.env.PRISM_BROWSER_TOKEN;
-if (!token || token.length < 32) throw new Error('PRISM_BROWSER_TOKEN must contain at least 32 characters');
+const token = readToken(process.env.PRISM_BROWSER_TOKEN);
 if (!['127.0.0.1', '::1', 'localhost'].includes(host)) throw new Error('The local sidecar may bind only to loopback; use a separate authenticated remote adapter for remote engines');
 const egressProxy = process.env.PRISM_BROWSER_EGRESS_PROXY;
 const agentEgress = Boolean(egressProxy) || process.env.PRISM_BROWSER_ALLOW_UNVERIFIED_EGRESS === '1';

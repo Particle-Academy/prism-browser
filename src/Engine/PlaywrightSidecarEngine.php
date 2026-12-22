@@ -13,6 +13,7 @@ use Prism\Browser\Data\Observation;
 use Prism\Browser\Exceptions\BrowserRefused;
 use Prism\Browser\Security\BrowserPolicy;
 use Prism\Browser\Support\SameOriginRedirects;
+use Prism\Browser\Support\SidecarToken;
 
 final readonly class PlaywrightSidecarEngine implements BrowserEngine
 {
@@ -66,7 +67,7 @@ final readonly class PlaywrightSidecarEngine implements BrowserEngine
     private function request(string $operation, array $payload): array
     {
         $request = $this->http->baseUrl(rtrim($this->baseUrl, '/'))
-            ->withToken($this->token)->acceptJson()->timeout($this->timeoutSeconds);
+            ->withToken(SidecarToken::forHeader($this->token))->acceptJson()->timeout($this->timeoutSeconds);
         try {
             $response = SameOriginRedirects::apply($request, $this->baseUrl, static fn (): BrowserRefused => new BrowserRefused(
                 'sidecar_redirect_refused', 'Browser sidecar redirected to a different origin; the redirect was not followed.',

@@ -9,6 +9,7 @@ use Illuminate\Http\Client\HttpClientException;
 use InvalidArgumentException;
 use Prism\Browser\Exceptions\BrowserRefused;
 use Prism\Browser\Support\SameOriginRedirects;
+use Prism\Browser\Support\SidecarToken;
 use Prism\Prism\ValueObjects\Media\Image;
 
 /**
@@ -46,7 +47,7 @@ final readonly class PageCapture
         }
         try {
             $pending = $this->http->baseUrl(rtrim($this->baseUrl, '/'))
-                ->withToken($this->token)->acceptJson()
+                ->withToken(SidecarToken::forHeader($this->token))->acceptJson()
                 // The sidecar enforces the capture's own budget; this only stops a sidecar that never answers.
                 ->timeout($request->timeoutSeconds + 15);
             $response = SameOriginRedirects::apply($pending, $this->baseUrl, static fn (): BrowserRefused => new BrowserRefused(

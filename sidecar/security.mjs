@@ -28,3 +28,10 @@ export async function assertUrl(raw, policy, lookup = dns.lookup) {
     if (addresses.length === 0 || addresses.some(({address}) => isPrivateLiteral(address))) throw Object.assign(new Error(), {code:'private_address_refused'});
   }
 }
+
+// The PHP side sends the token without the white space around it, so it is compared without it too.
+export function readToken(value) {
+  const token = (value ?? '').replace(/^[ \t\r\n]+|[ \t\r\n]+$/g, '');
+  if (token.length < 32) throw new Error('PRISM_BROWSER_TOKEN must contain at least 32 characters');
+  return token;
+}
