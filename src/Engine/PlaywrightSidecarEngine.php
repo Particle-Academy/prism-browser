@@ -74,7 +74,10 @@ final readonly class PlaywrightSidecarEngine implements BrowserEngine
             ))->post('/v1/'.$operation, $payload);
         } catch (HttpClientException|InvalidArgumentException) {
             // Unreachable, too many redirects, or a Location the HTTP client cannot parse.
-            throw new BrowserRefused('sidecar_failed', 'Browser sidecar could not be reached.');
+            throw new BrowserRefused('sidecar_failed', 'The request to the browser sidecar failed.');
+        } catch (BrowserRefused $refused) {
+            // Raised inside the HTTP client, whose calls hold the headers: a new one has only this package's calls in its trace.
+            throw new BrowserRefused($refused->code(), $refused->getMessage(), $refused->context());
         }
         if (! $response->successful()) {
             $reason = $response->json('error');

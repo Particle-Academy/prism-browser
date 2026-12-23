@@ -22,8 +22,9 @@ use Throwable;
  * hop, which is the same answer when each hop must match, and needs nothing
  * from the request objects.
  *
- * The application's own `allow_redirects` setting is read the way the HTTP
- * client reads it (see hopLimit()). When it turned redirects off, nothing is
+ * The application's own `allow_redirects` setting, from the request's options or
+ * else from a client set with setClient(), is read the way the HTTP client reads
+ * it (see hopLimit()). When it turned redirects off, nothing is
  * followed. When it allows fewer than 5 hops, that smaller limit holds. Its own
  * `on_redirect` hook is still called, but only for a hop that passed the origin
  * check.
@@ -42,7 +43,13 @@ final class SameOriginRedirects
     public static function apply(PendingRequest $request, string $url, Closure $refusal): PendingRequest
     {
         $options = $request->getOptions();
-        $setting = array_key_exists('allow_redirects', $options) ? $options['allow_redirects'] : true;
+        if (array_key_exists('allow_redirects', $options)) {
+            $setting = $options['allow_redirects'];
+        } else {
+            $setting = self::clientSetting($request);
+            // An option of the request replaces the client's whole setting, so the rest of it is passed on.
+            $request = is_array($setting) ? $request->withOptions(['allow_redirects' => $setting]) : $request;
+        }
         $hops = self::hopLimit($setting);
 
         // Sent on as an explicit false, so it reads the same to every client version.
@@ -55,6 +62,18 @@ final class SameOriginRedirects
             : null;
 
         return $request->withOptions(self::options($url, $refusal, $hops, $hook));
+    }
+
+    /** The client's own `allow_redirects`, or true when it has none or does not tell. */
+    private static function clientSetting(PendingRequest $request): mixed
+    {
+        try {
+            $config = $request->buildClient()->getConfig();
+        } catch (Throwable) {
+            $config = null;
+        }
+
+        return is_array($config) && array_key_exists('allow_redirects', $config) ? $config['allow_redirects'] : true;
     }
 
     /**

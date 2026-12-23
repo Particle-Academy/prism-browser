@@ -55,7 +55,10 @@ final readonly class PageCapture
             ))->post('/v1/capture', ['url' => $url, ...$request->toArray()]);
         } catch (HttpClientException|InvalidArgumentException) {
             // Unreachable, too many redirects, or a Location the HTTP client cannot parse.
-            throw new BrowserRefused('sidecar_failed', 'The browser sidecar could not be reached.');
+            throw new BrowserRefused('sidecar_failed', 'The request to the browser sidecar failed.');
+        } catch (BrowserRefused $refused) {
+            // Raised inside the HTTP client, whose calls hold the headers: a new one has only this package's calls in its trace.
+            throw new BrowserRefused($refused->code(), $refused->getMessage(), $refused->context());
         }
         if (! $response->successful()) {
             $reason = $response->json('error');

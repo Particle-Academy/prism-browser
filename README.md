@@ -199,9 +199,9 @@ The code string is, and it is now identical in all three.
 value moved underneath it, so `$e->reason === 'private_network_refused'` would
 go from true to silently false — on the one branch in this package where a wrong
 answer means an SSRF refusal is not recognised as one. Removing the property
-makes that same code raise instead, at the exact line that has to change. The
-package is pre-1.0 and has never been published, so the loud break costs nobody
-a migration it would not have had to make anyway.
+makes that same code raise instead, at the exact line that has to change. No
+published version ever had `$reason`, so the loud break costs nobody a migration
+it would not have had to make anyway.
 
 Raised in process: `invalid_url`, `url_credentials_refused`, `https_required`,
 `private_address_refused`, `host_not_allowed`, `port_not_allowed`,
@@ -212,9 +212,11 @@ Raised in process: `invalid_url`, `url_credentials_refused`, `https_required`,
 
 A sidecar redirect is followed only when it keeps the configured sidecar URL's
 scheme, host and port. A redirect anywhere else raises
-`sidecar_redirect_refused`, and no request is made to the other location. An
-application-wide `allow_redirects` setting is read the way the HTTP client reads
-it, and sidecar calls never follow more than 5 hops:
+`sidecar_redirect_refused`, and no request is made to the other location. Write
+the sidecar URL with its scheme: with `127.0.0.1:4319` every redirect is refused.
+An application-wide `allow_redirects` setting, or else the one of a client given
+with `setClient()`, is read the way the HTTP client reads it, and sidecar calls
+never follow more than 5 hops:
 
 - Redirects off stays off: nothing is followed. Off is `false` or any other
   empty value (`0`, `''`, `null`, `[]`), and an array whose `max` is empty or
@@ -225,9 +227,14 @@ it, and sidecar calls never follow more than 5 hops:
 - The application's own `on_redirect` hook is still called, but only for a
   same-origin hop that is about to be followed; a refused hop never reaches it.
 
+If you give a client with `setClient()` whose `getConfig()` does not return its
+redirect setting, set `allow_redirects` with `Http::globalOptions()` instead.
+
 A sidecar
 that cannot be reached, a redirect loop, or a Location the HTTP client cannot
-parse raises `sidecar_failed`, from the engine and from page capture alike.
+parse raises `sidecar_failed`, from the engine and from page capture alike. So
+does an `InvalidArgumentException` from the application's own middleware or
+`on_redirect`.
 
 **A sidecar's code reaches the caller verbatim.** `PlaywrightSidecarEngine`
 puts whatever the sidecar named into the `BrowserRefused` it raises, so the
