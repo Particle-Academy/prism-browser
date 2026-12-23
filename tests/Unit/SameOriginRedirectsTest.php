@@ -8,11 +8,10 @@ use Prism\Browser\Support\SameOriginRedirects;
  * What "redirects off" means, and how many hops an application allows.
  *
  * The same rows are used in prism-mcp, prism-human-plus and prism-browser, so
- * the three packages agree on one definition. It follows Guzzle's own reading
- * of `allow_redirects` (RedirectMiddleware): any empty value, or an empty
- * `max`, follows nothing. Where Guzzle would reject the value outright, it is
- * read as off rather than replaced by a default that follows. The answer is
- * never more than 5 hops.
+ * the three packages agree on one definition. Any value that is neither `true`
+ * nor an array is off, and so is a `max` that is not a whole number of 1 or
+ * more, written as an integer or as digits, also where Guzzle 7 would follow.
+ * The answer is never more than 5 hops.
  */
 
 it('reads an allow_redirects setting the way the HTTP client does', function (mixed $setting, ?int $hops): void {

@@ -13,9 +13,8 @@ element reference; CSS, XPath, and arbitrary JavaScript are not accepted.
 The first vertical slice ships the provider-neutral engine contract, explicit
 URL/action policy, bounded structured observations, attachment generations,
 compare-and-swap storage semantics, stale-observation refusal, and `in_doubt`
-state on an ambiguous action failure. It intentionally uses no default engine:
-an application must bind `BrowserEngine`. A version-pinned Playwright sidecar is
-the intended first production adapter.
+state on an ambiguous action failure. The service provider binds the bundled
+Playwright sidecar as `BrowserEngine`; an application can bind its own.
 
 The bundled sidecar binds only to loopback and requires both a 32+ character
 bearer token and `PRISM_BROWSER_EGRESS_PROXY`. That proxy is the network-level
@@ -151,9 +150,10 @@ Every operation after `open` requires the owner again. Attachment ids are
 capability locators, not bearer credentials: knowing another session's id does
 not authorize using its browser state.
 
-## Refusals carry a code — BREAKING CHANGE
+## Refusals carry a code
 
-Every refusal is a `BrowserRefused` carrying a stable, machine-readable code.
+Every refusal is a `BrowserRefused` carrying a stable, machine-readable code. One
+failure is not: an observation PHP cannot write as JSON raises `JsonException`.
 **Branch on `code()`. Never on `getMessage()`** — the sentence is outside the
 contract and is free to be reworded, in this package and in the TypeScript and
 Python ports, which say the same things differently on purpose.
@@ -170,8 +170,8 @@ try {
 }
 ```
 
-**Two things changed here, and both break code written against the previous
-release.** There is no deprecation shim; see below for why.
+**Two names changed before the first published version, 0.1.0.** Only code
+written before it has to change. There is no deprecation shim; see below for why.
 
 | was | is |
 |---|---|
@@ -208,27 +208,45 @@ Raised in process: `invalid_url`, `url_credentials_refused`, `https_required`,
 `action_not_allowed`, `observation_too_large`, `stale_observation`,
 `stale_generation`, `attachment_not_found`, `attachment_owner_mismatch`,
 `attachment_not_open`, `corrupt_attachment`, `locking_unavailable`,
-`malformed_sidecar_response`, `sidecar_failed`, `sidecar_redirect_refused`.
+`malformed_sidecar_response`, `sidecar_failed`, `sidecar_redirect_refused`,
+`redirect_option_refused`.
 
 A sidecar redirect is followed only when it keeps the configured sidecar URL's
-scheme, host and port. A redirect anywhere else raises
-`sidecar_redirect_refused`, and no request is made to the other location. Write
-the sidecar URL with its scheme: with `127.0.0.1:4319` every redirect is refused.
-An application-wide `allow_redirects` setting, or else the one of a client given
-with `setClient()`, is read the way the HTTP client reads it, and sidecar calls
-never follow more than 5 hops:
+scheme, host and port, and for at most 5 hops. No request is made to any other
+location. The code depends on the redirect:
 
-- Redirects off stays off: nothing is followed. Off is `false` or any other
-  empty value (`0`, `''`, `null`, `[]`), and an array whose `max` is empty or
-  not a positive whole number (`['max' => 0]`, which is what
-  `maxRedirects(0)` writes, `['max' => null]`, `['max' => -1]`). A value the
-  HTTP client would reject (`'false'`, `1`, an object) is also read as off.
+- To another http or https address: `sidecar_redirect_refused`.
+- Of another kind, such as `ftp:`, or a sixth redirect: `sidecar_failed`.
+- Any redirect while your application has redirects off: the code in the answer's
+  body, or `sidecar_failed` when it names none.
+
+Write the sidecar URL with its scheme: with `127.0.0.1:4319` every redirect is
+refused.
+
+An application-wide `allow_redirects` setting is kept, or else the one of a client
+given with `setClient()`. It can only allow less:
+
+- No redirect is followed when it is `false`, any other value that is neither
+  `true` nor an array, an empty array, or an array whose `max` is not a whole
+  number of 1 or more, written as an integer or as digits. `maxRedirects(0)` writes
+  such a `max`.
 - A smaller `max` holds: `['max' => 2]` follows at most 2 hops.
-- The application's own `on_redirect` hook is still called, but only for a
-  same-origin hop that is about to be followed; a refused hop never reaches it.
+- An `on_redirect` hook that can be called is still called, but only for a
+  same-origin hop that is about to be followed.
 
 If you give a client with `setClient()` whose `getConfig()` does not return its
-redirect setting, set `allow_redirects` with `Http::globalOptions()` instead.
+redirect setting, such as one that wraps another, set `allow_redirects` with
+`Http::globalOptions()` instead. Otherwise up to 5 redirects on the sidecar's own
+address are followed, also when that client turned them off.
+
+With Guzzle 7, two options have curl or PHP's stream wrapper follow redirects by
+itself: `CURLOPT_FOLLOWLOCATION` in `curl`, and `follow_location` under `http` in
+`stream_context`. When one of them is on, in `Http::globalOptions()` or in a client
+given with `setClient()`, every sidecar call raises `redirect_option_refused` before
+anything is sent, whichever handler sends. Give this package its own client without
+the option. An option that a middleware sets, or that a client does not show, can't
+be checked. Guzzle 8 refuses both options itself, and the call raises
+`sidecar_failed`.
 
 A sidecar
 that cannot be reached, a redirect loop, or a Location the HTTP client cannot

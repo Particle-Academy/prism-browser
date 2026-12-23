@@ -11,10 +11,10 @@ use Prism\Browser\Exceptions\BrowserRefused;
  * Frames what a page or the browser says before the model reads it.
  *
  * The frame's id is new for every call, and the page cannot write a tag. The
- * body is JSON, so its angle brackets and invisible controls are written as
- * JSON escapes: the body still decodes to the exact observation, and an
- * address keeps its `&`. The origin in the opening tag is escaped by the same
- * rule as in particle-academy/prism-mcp.
+ * body is JSON, so the characters named at body() are written as JSON escapes:
+ * that does not change what it decodes to, and an address keeps its `&`. The
+ * origin in the opening tag is escaped by the same rule as in
+ * particle-academy/prism-mcp.
  */
 final readonly class ObservationGuard
 {
@@ -58,7 +58,11 @@ final readonly class ObservationGuard
         ) ?? throw new BrowserRefused('malformed_sidecar_response', 'Browser observation could not be prepared for the model.');
     }
 
-    /** Markup, quotes and invisible controls as references, so the value stays inside its attribute and on its line. */
+    /**
+     * & < > and quotes as entities, and C0, DEL, C1, U+2028, U+2029 and the
+     * bidirectional controls as &#N;, so the value stays inside its attribute
+     * and on its line.
+     */
     private static function attribute(string $value): string
     {
         return preg_replace_callback(

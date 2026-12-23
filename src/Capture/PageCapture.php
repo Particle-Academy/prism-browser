@@ -24,7 +24,9 @@ use Prism\Prism\ValueObjects\Media\Image;
  *
  * Refusals are BrowserRefused codes: `capture_origin_not_declared`, `invalid_capture_options`, `capture_too_large`,
  * `capture_timeout`, `capture_failed`, `capture_unavailable` (the sidecar has no declared origins),
- * `malformed_sidecar_response`, `sidecar_failed`, `sidecar_redirect_refused` (the sidecar redirected to another origin).
+ * `malformed_sidecar_response`, `sidecar_failed`, `sidecar_redirect_refused` (the sidecar redirected to another http or
+ * https address, or its URL is configured without a scheme), `redirect_option_refused` (with Guzzle 7: the HTTP client is
+ * set to follow redirects by itself).
  */
 final readonly class PageCapture
 {
@@ -54,10 +56,11 @@ final readonly class PageCapture
                 'sidecar_redirect_refused', 'The browser sidecar redirected to a different origin; the redirect was not followed.',
             ))->post('/v1/capture', ['url' => $url, ...$request->toArray()]);
         } catch (HttpClientException|InvalidArgumentException) {
-            // Unreachable, too many redirects, or a Location the HTTP client cannot parse.
+            // The HTTP client could not send the request or read the answer to its end: no connection, too many redirects,
+            // a redirect it cannot follow. Or it was told to throw, or the application's middleware or `on_redirect` did.
             throw new BrowserRefused('sidecar_failed', 'The request to the browser sidecar failed.');
         } catch (BrowserRefused $refused) {
-            // Raised inside the HTTP client, whose calls hold the headers: a new one has only this package's calls in its trace.
+            // Often raised inside the HTTP client, whose calls hold the headers: a new one leaves those calls out of its trace.
             throw new BrowserRefused($refused->code(), $refused->getMessage(), $refused->context());
         }
         if (! $response->successful()) {

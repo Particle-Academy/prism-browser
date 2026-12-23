@@ -9,7 +9,7 @@ use Prism\Browser\Exceptions\BrowserRefused;
 /** The sidecar's bearer token, as it is sent. */
 final class SidecarToken
 {
-    /** Without the white space around it: a token read from a file often ends in a line break. */
+    /** Without the spaces, tabs and line breaks around it: a token read from a file often ends in a line break. */
     public static function trim(#[\SensitiveParameter] string $token): string
     {
         return trim($token, " \t\r\n");
@@ -18,7 +18,7 @@ final class SidecarToken
     /**
      * The token for a header.
      *
-     * @throws BrowserRefused `sidecar_failed` when no header can carry it. The HTTP client's own error would show it.
+     * @throws BrowserRefused `sidecar_failed` when no header can carry it. The HTTP client's own error would show it, in its message or in its trace.
      */
     public static function forHeader(#[\SensitiveParameter] string $token): string
     {

@@ -73,10 +73,11 @@ final readonly class PlaywrightSidecarEngine implements BrowserEngine
                 'sidecar_redirect_refused', 'Browser sidecar redirected to a different origin; the redirect was not followed.',
             ))->post('/v1/'.$operation, $payload);
         } catch (HttpClientException|InvalidArgumentException) {
-            // Unreachable, too many redirects, or a Location the HTTP client cannot parse.
+            // The HTTP client could not send the request or read the answer to its end: no connection, too many redirects,
+            // a redirect it cannot follow. Or it was told to throw, or the application's middleware or `on_redirect` did.
             throw new BrowserRefused('sidecar_failed', 'The request to the browser sidecar failed.');
         } catch (BrowserRefused $refused) {
-            // Raised inside the HTTP client, whose calls hold the headers: a new one has only this package's calls in its trace.
+            // Often raised inside the HTTP client, whose calls hold the headers: a new one leaves those calls out of its trace.
             throw new BrowserRefused($refused->code(), $refused->getMessage(), $refused->context());
         }
         if (! $response->successful()) {

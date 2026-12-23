@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Prism\Browser\Support;
 
 use Closure;
+use GuzzleHttp\ClientInterface;
 use Illuminate\Http\Client\PendingRequest;
+use Prism\Browser\Exceptions\BrowserRefused;
 use Stringable;
 use Throwable;
 
@@ -14,41 +16,50 @@ use Throwable;
  *
  * A redirect is followed only when it keeps the scheme, host and effective
  * port of the configured sidecar URL. Anything else is refused before the next
- * request is built, so the other server receives nothing. The HTTP client's own
+ * request is sent, so the other server receives nothing. The HTTP client's own
  * redirect handling drops `Authorization` on a cross-origin hop but still sends
- * the request, and its body, to wherever the response pointed.
+ * the request, with the headers the application adds and on a 307 or 308 with
+ * its body, to wherever the response pointed.
  *
  * Every hop is checked against the configured origin rather than the previous
  * hop, which is the same answer when each hop must match, and needs nothing
  * from the request objects.
  *
  * The application's own `allow_redirects` setting, from the request's options or
- * else from a client set with setClient(), is read the way the HTTP client reads
- * it (see hopLimit()). When it turned redirects off, nothing is
- * followed. When it allows fewer than 5 hops, that smaller limit holds. Its own
- * `on_redirect` hook is still called, but only for a hop that passed the origin
- * check.
+ * else from a client set with setClient(), is read by hopLimit(). When it turned
+ * redirects off, nothing is followed. When it allows fewer than 5 hops, that
+ * smaller limit holds. Its own `on_redirect` hook, when it can be called, is
+ * still called, but only for a hop that passed the origin check.
  */
 final class SameOriginRedirects
 {
     /** The most redirects a sidecar call follows, whatever the application allows. */
     private const MAX_HOPS = 5;
 
+    /** curl's number for it, written out so that ext-curl is not required. */
+    private const CURLOPT_FOLLOWLOCATION = 52;
+
     /**
      * The request, restricted to same-origin redirects, or left following none
-     * when redirects were already turned off for it.
+     * when redirects were already turned off for it. Refused with the code
+     * `redirect_option_refused` when the HTTP client is set to follow
+     * redirects by itself.
      *
      * @param  Closure(): Throwable  $refusal  what to throw when the origin changes
      */
     public static function apply(PendingRequest $request, string $url, Closure $refusal): PendingRequest
     {
-        $options = $request->getOptions();
-        if (array_key_exists('allow_redirects', $options)) {
-            $setting = $options['allow_redirects'];
-        } else {
-            $setting = self::clientSetting($request);
+        $given = $request->getOptions();
+        // The request's options over the client's own, as the HTTP client merges them.
+        $options = $given + self::clientOptions($request);
+        $refused = self::followedByHandler($options, ClientInterface::MAJOR_VERSION);
+        if ($refused !== null) {
+            throw new BrowserRefused('redirect_option_refused', "The HTTP client is set to follow redirects by itself, with the option {$refused}. Remove that option and use `allow_redirects` instead. The request was not sent.");
+        }
+        $setting = array_key_exists('allow_redirects', $options) ? $options['allow_redirects'] : true;
+        if (is_array($setting) && ! array_key_exists('allow_redirects', $given)) {
             // An option of the request replaces the client's whole setting, so the rest of it is passed on.
-            $request = is_array($setting) ? $request->withOptions(['allow_redirects' => $setting]) : $request;
+            $request = $request->withOptions(['allow_redirects' => $setting]);
         }
         $hops = self::hopLimit($setting);
 
@@ -64,8 +75,13 @@ final class SameOriginRedirects
         return $request->withOptions(self::options($url, $refusal, $hops, $hook));
     }
 
-    /** The client's own `allow_redirects`, or true when it has none or does not tell. */
-    private static function clientSetting(PendingRequest $request): mixed
+    /**
+     * The client's own options, or none when it does not tell. A client that
+     * wraps another may tell its own and not the inner one's.
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function clientOptions(PendingRequest $request): array
     {
         try {
             $config = $request->buildClient()->getConfig();
@@ -73,7 +89,36 @@ final class SameOriginRedirects
             $config = null;
         }
 
-        return is_array($config) && array_key_exists('allow_redirects', $config) ? $config['allow_redirects'] : true;
+        return is_array($config) ? $config : [];
+    }
+
+    /**
+     * The option that has curl or PHP's stream wrapper follow redirects by
+     * itself, or null when none does. Neither the address nor the number of
+     * hops could be checked then, also when `allow_redirects` is off.
+     *
+     * Only what the options say: one that a middleware sets later is not in
+     * them. Which handler will send is not known here, so either option counts.
+     * Guzzle 8 refuses both options itself.
+     *
+     * @internal
+     *
+     * @param  array<array-key, mixed>  $options  the request's options over the client's
+     * @param  int  $guzzle  the installed major version
+     */
+    public static function followedByHandler(array $options, int $guzzle): ?string
+    {
+        if ($guzzle >= 8) {
+            return null;
+        }
+        $curl = $options['curl'] ?? null;
+        if (is_array($curl) && (bool) ($curl[self::CURLOPT_FOLLOWLOCATION] ?? false)) {
+            return 'CURLOPT_FOLLOWLOCATION';
+        }
+        $context = $options['stream_context'] ?? null;
+        $http = is_array($context) ? ($context['http'] ?? null) : null;
+
+        return is_array($http) && (bool) ($http['follow_location'] ?? false) ? 'stream_context.http.follow_location' : null;
     }
 
     /**
@@ -100,18 +145,15 @@ final class SameOriginRedirects
     }
 
     /**
-     * How many redirects an `allow_redirects` setting allows, or null when it
-     * allows none. The same reading as the HTTP client's (Guzzle's
-     * RedirectMiddleware), capped at 5:
+     * How many hops an `allow_redirects` setting allows, or null when it
+     * allows none. One definition, kept identical in prism-mcp,
+     * prism-human-plus and prism-browser.
      *
-     * - `true` allows 5.
-     * - Any other value that is not an array is off. The empty ones (false,
-     *   null, 0, '', '0') are off to the client as well; the rest (`'false'`,
-     *   `1`, an object) the client rejects outright, and they are read as off
-     *   rather than replaced by a default that follows.
-     * - An empty array is off; an array without `max` allows 5.
-     * - `max` must be a positive integer or a string of digits. Anything else
-     *   (0, null, false, true, a negative number, a fraction, other text) is off.
+     * `true` is the default of five; any other value that is not an array is
+     * off; an empty array is off; an array without `max` takes the default. A
+     * `max` counts when it is a whole number of 1 or more, written as an integer
+     * or as digits, and is off otherwise, also where Guzzle 7 would follow
+     * (`true`, a text, a fraction such as 2.5). The result is never above five.
      *
      * @internal
      */
@@ -139,8 +181,8 @@ final class SameOriginRedirects
     }
 
     /**
-     * `scheme://host:port`, with the port made explicit, or null for anything
-     * that is not an absolute http(s) URL.
+     * `scheme://host:port`, with the port made explicit, or null when one of the
+     * three is not known.
      */
     public static function origin(string $url): ?string
     {
