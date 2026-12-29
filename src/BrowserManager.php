@@ -11,6 +11,7 @@ use Prism\Browser\Data\BrowserAttachment;
 use Prism\Browser\Data\Observation;
 use Prism\Browser\Enums\AttachmentState;
 use Prism\Browser\Exceptions\BrowserRefused;
+use Prism\Browser\Exceptions\RequestRefused;
 use Prism\Browser\Security\BrowserPolicy;
 use Prism\Browser\Support\OwnerAddress;
 
@@ -63,7 +64,7 @@ final readonly class BrowserManager
         return $this->store->lock($id, function () use ($owner, $id, $action): Observation {
             $attachment = $this->required($owner, $id);
             if ($attachment->currentObservationId !== $action->observationId) {
-                throw new BrowserRefused('stale_observation', 'Browser action references an observation that is no longer current.');
+                throw new RequestRefused('stale_observation', 'Browser action references an observation that is no longer current.');
             }
 
             try {
@@ -107,7 +108,7 @@ final readonly class BrowserManager
             throw new BrowserRefused('attachment_owner_mismatch', 'Browser attachment does not belong to this owner.');
         }
         if ($attachment->state !== AttachmentState::Open) {
-            throw new BrowserRefused('attachment_not_open', sprintf('Browser attachment is [%s].', $attachment->state->value));
+            throw new RequestRefused('attachment_not_open', sprintf('Browser attachment is [%s].', $attachment->state->value));
         }
 
         return $attachment;

@@ -7,6 +7,7 @@ namespace Prism\Browser\Tools;
 use Prism\Browser\BrowserManager;
 use Prism\Browser\Data\BrowserAction;
 use Prism\Browser\Enums\ActionKind;
+use Prism\Browser\Exceptions\RequestRefused;
 use Prism\Browser\Security\ObservationGuard;
 use Prism\Prism\Tool;
 
@@ -26,15 +27,18 @@ final readonly class BrowserToolset
             ->for('Read a bounded structured observation of the current rendered page.')
             ->using(fn (): string => $this->guard->guard($this->browser->observe($owner, $attachmentId)));
 
+        $kinds = array_column(ActionKind::cases(), 'value');
+        $unknownAction = sprintf('That is not a browser action. The actions are: %s. Nothing was done.', implode(', ', $kinds));
+
         $act = (new Tool)->as('browser_act')
             ->for('Act on a package-issued element reference from the current browser observation. CSS, XPath, and JavaScript are not accepted.')
-            ->withEnumParameter('kind', 'The typed browser action.', array_column(ActionKind::cases(), 'value'))
+            ->withEnumParameter('kind', 'The typed browser action.', $kinds)
             ->withStringParameter('observation_id', 'The current observation id.')
             ->withStringParameter('ref', 'A package-issued element reference from that observation.')
             ->withStringParameter('value', 'Value for fill, select, press, or scroll.', required: false)
             ->requiresApproval(fn (array $arguments): bool => in_array($arguments['kind'] ?? null, ['click', 'fill', 'select', 'press'], true))
-            ->using(function (string $kind, string $observation_id, string $ref, ?string $value = null) use ($owner, $attachmentId): string {
-                $action = new BrowserAction(ActionKind::from($kind), $observation_id, $ref, $value);
+            ->using(function (string $kind, string $observation_id, string $ref, ?string $value = null) use ($owner, $attachmentId, $unknownAction): string {
+                $action = new BrowserAction(ActionKind::tryFrom($kind) ?? throw new RequestRefused('unknown_action', $unknownAction), $observation_id, $ref, $value);
 
                 return $this->guard->guard($this->browser->act($owner, $attachmentId, $action));
             });

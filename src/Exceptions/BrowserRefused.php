@@ -9,6 +9,9 @@ use RuntimeException;
 /**
  * Every refusal this package raises carries a stable, machine-readable CODE.
  *
+ * The ones the model can answer are a {@see RequestRefused}. The model reads
+ * no other.
+ *
  * The sentence is for a human and is explicitly OUTSIDE the contract: reword it
  * freely, but never change a code without meaning to. Branch on `code()`, never
  * on `getMessage()`. See prism-parity `docs/decisions/0004-error-codes.md`, and
@@ -40,7 +43,7 @@ use RuntimeException;
  * here — and none of that is observable. THE CODE STRING IS, and it is
  * identical in all three.
  */
-final class BrowserRefused extends RuntimeException
+class BrowserRefused extends RuntimeException
 {
     /**
      * @param  array<string, mixed>  $context  machine-readable detail for this code, e.g. `failed_images` for

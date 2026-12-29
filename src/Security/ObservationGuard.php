@@ -6,6 +6,7 @@ namespace Prism\Browser\Security;
 
 use Prism\Browser\Data\Observation;
 use Prism\Browser\Exceptions\BrowserRefused;
+use Prism\Browser\Exceptions\RequestRefused;
 
 /**
  * Frames what a page or the browser says before the model reads it.
@@ -24,7 +25,7 @@ final readonly class ObservationGuard
     {
         $json = json_encode($observation->toArray(), JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR);
         if ($this->maxBytes > 0 && strlen($json) > $this->maxBytes) {
-            throw new BrowserRefused('observation_too_large', 'Browser observation exceeds the declared byte budget.');
+            throw new RequestRefused('observation_too_large', 'Browser observation exceeds the declared byte budget. What you asked for has already been done in the browser. Do not repeat an action to see its result.');
         }
 
         $nonce = bin2hex(random_bytes(8));

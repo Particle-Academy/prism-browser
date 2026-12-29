@@ -170,6 +170,17 @@ try {
 }
 ```
 
+**Some refusals are for the model.** With Prism 0.157 the model reads the message of an
+exception only when its class says so. Here that is `RequestRefused`, a `BrowserRefused`:
+the model asked for something it may not have, or that is no longer current, and can ask for
+something else. It has the codes `invalid_url`, `url_credentials_refused`, `https_required`,
+`private_address_refused`, `host_not_allowed`, `port_not_allowed`, `action_not_allowed`,
+`unknown_action`, `stale_observation`, `attachment_not_open` and `observation_too_large`.
+After `observation_too_large` the page was opened or the action was done; after the others
+nothing was done. For every other failure, also one the sidecar names with one of these
+codes, the model reads a fixed text of Prism, and the exception goes to your application's
+exception handler.
+
 **Two names changed before the first published version, 0.1.0.** Only code
 written before it has to change. There is no deprecation shim; see below for why.
 
@@ -205,7 +216,7 @@ it would not have had to make anyway.
 
 Raised in process: `invalid_url`, `url_credentials_refused`, `https_required`,
 `private_address_refused`, `host_not_allowed`, `port_not_allowed`,
-`action_not_allowed`, `observation_too_large`, `stale_observation`,
+`action_not_allowed`, `unknown_action`, `observation_too_large`, `stale_observation`,
 `stale_generation`, `attachment_not_found`, `attachment_owner_mismatch`,
 `attachment_not_open`, `corrupt_attachment`, `locking_unavailable`,
 `malformed_sidecar_response`, `sidecar_failed`, `sidecar_redirect_refused`,

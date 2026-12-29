@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace Prism\Browser\Security;
 
 use Prism\Browser\Enums\ActionKind;
-use Prism\Browser\Exceptions\BrowserRefused;
+use Prism\Browser\Exceptions\RequestRefused;
 
 final readonly class BrowserPolicy
 {
@@ -29,15 +29,15 @@ final readonly class BrowserPolicy
         $host = is_array($parts) ? ($parts['host'] ?? null) : null;
 
         if (! is_string($scheme) || ! is_string($host)) {
-            throw new BrowserRefused('invalid_url', 'Browser navigation requires an absolute URL.');
+            throw new RequestRefused('invalid_url', 'Browser navigation requires an absolute URL.');
         }
 
         $host = strtolower(rtrim($host, '.'));
         if (isset($parts['user']) || isset($parts['pass'])) {
-            throw new BrowserRefused('url_credentials_refused', 'Browser navigation URLs may not contain credentials.');
+            throw new RequestRefused('url_credentials_refused', 'Browser navigation URLs may not contain credentials.');
         }
         if ($this->requireHttps && $scheme !== 'https') {
-            throw new BrowserRefused('https_required', 'Browser policy requires HTTPS.');
+            throw new RequestRefused('https_required', 'Browser policy requires HTTPS.');
         }
 
         // `private_address_refused`, not `private_network_refused`: the test
@@ -45,7 +45,7 @@ final readonly class BrowserPolicy
         // widen it. G-21 — the two ports have always used this spelling, and
         // the reference moved to it rather than the other way round.
         if ($this->isLocalOrPrivate($host)) {
-            throw new BrowserRefused(
+            throw new RequestRefused(
                 'private_address_refused',
                 sprintf(
                     'Browser policy refuses the private or loopback address [%s]. A browser an agent can point at a '
@@ -56,19 +56,19 @@ final readonly class BrowserPolicy
         }
 
         if (! $this->matchesAllowedHost($host)) {
-            throw new BrowserRefused('host_not_allowed', sprintf('Browser policy does not allow host [%s].', $host));
+            throw new RequestRefused('host_not_allowed', sprintf('Browser policy does not allow host [%s].', $host));
         }
 
         $port = $parts['port'] ?? ($scheme === 'https' ? 443 : 80);
         if (! in_array($port, $this->allowedPorts, true)) {
-            throw new BrowserRefused('port_not_allowed', sprintf('Browser policy does not allow port [%d].', $port));
+            throw new RequestRefused('port_not_allowed', sprintf('Browser policy does not allow port [%d].', $port));
         }
     }
 
     public function assertAction(ActionKind $kind): void
     {
         if (! in_array($kind, $this->allowedActions, true)) {
-            throw new BrowserRefused('action_not_allowed', sprintf('Browser policy does not allow action [%s].', $kind->value));
+            throw new RequestRefused('action_not_allowed', sprintf('Browser policy does not allow action [%s].', $kind->value));
         }
     }
 
