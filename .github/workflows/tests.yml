@@ -1,7 +1,7 @@
 name: Tests
 on:
   push:
-    branches: [main, "*.x"]
+    branches: [main, "*.x", "checks/**"]
   pull_request:
 permissions:
   contents: read
@@ -22,12 +22,21 @@ jobs:
           php-version: ${{ matrix.php }}
           extensions: dom, curl, fileinfo, json, mbstring
           coverage: none
+      - name: Take the core of this check from its commit
+        shell: bash
+        run: composer config --global repositories.candidate-core "$(cat .github/candidate-core.json)"
       - name: Install highest supported dependencies
         if: matrix.dependencies == 'highest'
         run: composer update --prefer-dist --no-interaction
       - name: Install lowest supported dependencies
         if: matrix.dependencies == 'lowest'
         run: composer update --prefer-lowest --prefer-stable --prefer-dist --no-interaction
+      - name: The installed core must be that commit
+        shell: bash
+        run: |
+          have="$(php -r 'require "vendor/autoload.php"; echo Composer\InstalledVersions::getPrettyVersion("particle-academy/prism"), " ", Composer\InstalledVersions::getReference("particle-academy/prism");')"
+          echo "Installed core: ${have}"
+          [ "${have}" = "0.157.0 a729c5b5aa7018e4a66020d46514b0519b0db79c" ] || { echo "::error::Not the core of this check."; exit 1; }
       # NOTHING IN THIS ESTATE HAD EVER AUDITED A PHP DEPENDENCY. Where
       # composer.lock is gitignored -- correct for a library, since consumers
       # resolve their own -- Dependabot has no lock to scan, so it reported zero
@@ -91,6 +100,9 @@ jobs:
           extensions: dom, curl, filter, fileinfo, json, mbstring
           coverage: none
           tools: composer-require-checker
+      - name: Take the core of this check from its commit
+        shell: bash
+        run: composer config --global repositories.candidate-core "$(cat .github/candidate-core.json)"
       - name: Install highest supported dependencies
         if: matrix.dependencies == 'highest'
         run: composer update --prefer-dist --no-interaction
